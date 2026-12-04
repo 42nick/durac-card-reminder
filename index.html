@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Durak Tracker</title>
+
+  <!-- PWA & Android -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- iOS / Apple Web App -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Durak" />
+
+  <!-- Eingebettetes Karten-Icon (kein separates PNG nötig) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%230f172a'/%3E%3Crect x='34' y='24' width='112' height='132' rx='16' fill='%23f8fafc'/%3E%3Ctext x='90' y='112' font-family='system-ui,sans-serif' font-size='76' font-weight='bold' text-anchor='middle' fill='%23e11d48'%3E%E2%99%A5%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%230f172a'/%3E%3Crect x='34' y='24' width='112' height='132' rx='16' fill='%23f8fafc'/%3E%3Ctext x='90' y='112' font-family='system-ui,sans-serif' font-size='76' font-weight='bold' text-anchor='middle' fill='%23e11d48'%3E%E2%99%A5%3C/text%3E%3C/svg%3E" />
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --card-bg: #f8fafc;
+      --card-text: #0f172a;
+      --red: #e11d48;
+      --gold: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .counter {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .counter-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .counter-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .trump-selector {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .trump-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: #0f172a;
+      font-size: 1.1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .trump-btn.red { color: #fb7185; }
+    .trump-btn.black { color: #e2e8f0; }
+
+    .trump-btn.active {
+      border-color: var(--gold);
+      background: rgba(245, 158, 11, 0.18);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+
+    .reset-btn {
+      background: #334155;
+      color: var(--text);
+      border: none;
+      border-radius: 9px;
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .reset-btn:active {
+      transform: scale(0.96);
+      background: #475569;
+    }
+
+    /* Karten-Reihen */
+    .suits-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .suit-row {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .suit-row.is-trump {
+      border-color: var(--gold);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.16);
+    }
+
+    .suit-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .suit-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .trump-badge {
+      display: none;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      font-size: 0.68rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .suit-row.is-trump .trump-badge {
+      display: inline-block;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 5px;
+    }
+
+    @media (max-width: 400px) {
+      .cards-grid {
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+      }
+    }
+
+    .card-btn {
+      aspect-ratio: 3 / 4;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: var(--card-bg);
+      color: var(--card-text);
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      padding: 2px;
+      position: relative;
+      transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .card-btn.red {
+      color: var(--red);
+    }
+
+    .card-btn:active {
+      transform: scale(0.93);
+    }
+
+    .card-suit-small {
+      font-size: 0.72rem;
+      margin-top: 1px;
+    }
+
+    /* Ausgespielter Zustand */
+    .card-btn.played {
+      background: #0f172a;
+      border-color: #334155;
+      color: #475569;
+      opacity: 0.42;
+    }
+
+    .card-btn.played::after {
+      content: "";
+      position: absolute;
+      width: 75%;
+      height: 2px;
+      background: #64748b;
+      transform: rotate(-32deg);
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="counter">
+        <span class="counter-value" id="remaining-count">36 / 36</span>
+        <span class="counter-label">im Spiel</span>
+      </div>
+
+      <div class="trump-selector" aria-label="Trumpf wählen">
+        <button class="trump-btn red" data-trump="hearts" title="Herz ist Trumpf">♥</button>
+        <button class="trump-btn red" data-trump="diamonds" title="Karo ist Trumpf">♦</button>
+        <button class="trump-btn black" data-trump="spades" title="Pik ist Trumpf">♠</button>
+        <button class="trump-btn black" data-trump="clubs" title="Kreuz ist Trumpf">♣</button>
+      </div>
+
+      <button class="reset-btn" id="reset-btn">Reset</button>
+    </header>
+
+    <main class="suits-container" id="board"></main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "durak_tracker_state_v1";
+
+    const SUITS = [
+      { id: "hearts", name: "Herz", symbol: "♥", color: "red" },
+      { id: "diamonds", name: "Karo", symbol: "♦", color: "red" },
+      { id: "spades", name: "Pik", symbol: "♠", color: "black" },
+      { id: "clubs", name: "Kreuz", symbol: "♣", color: "black" }
+    ];
+
+    const RANKS = ["6", "7", "8", "9", "10", "B", "D", "K", "A"];
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            played: Array.isArray(parsed.played) ? parsed.played : [],
+            trump: parsed.trump || null
+          };
+        }
+      } catch (e) {
+        // Fallback falls Storage blockiert ist
+      }
+      return { played: [], trump: null };
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignorieren falls Private Mode Storage begrenzt
+      }
+    }
+
+    function toggleCard(cardId) {
+      const idx = state.played.indexOf(cardId);
+      if (idx === -1) {
+        state.played.push(cardId);
+      } else {
+        state.played.splice(idx, 1);
+      }
+      saveState();
+      render();
+    }
+
+    function toggleTrump(suitId) {
+      state.trump = state.trump === suitId ? null : suitId;
+      saveState();
+      render();
+    }
+
+    function resetGame() {
+      state.played = [];
+      state.trump = null;
+      saveState();
+      render();
+    }
+
+    function render() {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+
+      SUITS.forEach((suit) => {
+        const isTrump = state.trump === suit.id;
+        const row = document.createElement("section");
+        row.className = "suit-row" + (isTrump ? " is-trump" : "");
+
+        const remainingInSuit = RANKS.filter(
+          (r) => !state.played.includes(`${suit.id}-${r}`)
+        ).length;
+
+        row.innerHTML = `
+          <div class="suit-header">
+            <div class="suit-title">
+              <span style="color: ${suit.color === "red" ? "#fb7185" : "#e2e8f0"}">${suit.symbol}</span>
+              <span>${suit.name}</span>
+              <span class="trump-badge">Trumpf</span>
+            </div>
+            <span>${remainingInSuit} / 9</span>
+          </div>
+        `;
+
+        const grid = document.createElement("div");
+        grid.className = "cards-grid";
+
+        RANKS.forEach((rank) => {
+          const cardId = `${suit.id}-${rank}`;
+          const isPlayed = state.played.includes(cardId);
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `card-btn ${suit.color}${isPlayed ? " played" : ""}`;
+          btn.setAttribute("aria-pressed", String(isPlayed));
+          btn.innerHTML = `
+            <span>${rank}</span>
+            <span class="card-suit-small">${suit.symbol}</span>
+          `;
+          btn.addEventListener("click", () => toggleCard(cardId));
+          grid.appendChild(btn);
+        });
+
+        row.appendChild(grid);
+        board.appendChild(row);
+      });
+
+      // Trumpf-Buttons aktualisieren
+      document.querySelectorAll(".trump-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.trump === state.trump);
+      });
+
+      // Gesamtzähler aktualisieren
+      const remainingTotal = 36 - state.played.length;
+      document.getElementById("remaining-count").textContent = `${remainingTotal} / 36`;
+    }
+
+    document.querySelectorAll(".trump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => toggleTrump(btn.dataset.trump));
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", resetGame);
+
+    render();
+  </script>
+</body>
+</html>
